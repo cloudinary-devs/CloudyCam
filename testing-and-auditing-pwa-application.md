@@ -1,44 +1,47 @@
 # Testing Your App
 
-`ClCamera` is now ready for use. Update your `App.js` file to render the component, as follows:
+`ClCamera` is now ready for use. It's already wired into `src/App.tsx` from
+[Using the Notifier Component](using-the-notifier-component.md):
 
 ```text
-    // src/App.js
+    // src/App.tsx
+    import { ClCamera } from './components/ClCamera/ClCamera'
+    import { Notifier } from './components/Notifier/Notifier'
+    import { useOnlineStatus } from './hooks/useOnlineStatus'
+    import './App.css'
 
-    // other imports
-    [...]
-    import ClCamera from "./components/ClCamera";
+    function App() {
+      const offline = useOnlineStatus()
 
-    class App extends Component {
-
-      // other component methods
-      [...]
-      render() {
-        return (
-          <div className="App">
-            <Notifier offline={this.state.offline} />
-            <header className="App-header">
-              <img src={logo} className="App-logo" alt="Cloudinary Logo" />
-              <h1 className="App-title">CloudyCam</h1>
-            </header>
-            <ClCamera offline={this.state.offline} />
-          </div>
-        );
-      }
+      return (
+        <div className="App">
+          <Notifier offline={offline} />
+          <header className="App-header">
+            <h1 className="App-title">CloudyCam</h1>
+          </header>
+          <ClCamera offline={offline} />
+        </div>
+      )
     }
 
-    export default App;
+    export default App
 ```
 
-Next, ensure that your development server is running on `http://localhost:3000`. Navigate to that URL on your browser and verify that the various versions of your app are displayed:
+Start the development server and confirm each of the following in the
+browser (camera access requires either `localhost` or HTTPS — it won't work
+over plain HTTP on a LAN IP):
 
-![App Demo \(Online Mode\) \(1\)](.gitbook/assets/cl-7.png)
+```text
+    npm run dev
+```
 
-![App Demo \(Online Mode\) \(2\)](.gitbook/assets/cl-8.png)
-
-![App Demo \(Offline Mode\) \(1\)](.gitbook/assets/cl-9.png)
-
-![Application Demo \(Offline Mode\) \(2\)](.gitbook/assets/cl-10.png)
-
-![App Demo \(Offline Mode\) \(3\)](.gitbook/assets/cl-11.png)
-
+* The camera preview appears and "Take Picture" is enabled once the stream
+  is ready.
+* "Switch Camera" toggles between front/rear camera on a device with both.
+* Capturing a photo shows the preview, plays the shutter-flash animation,
+  and offers "Delete Photo" / "Upload Photo".
+* With the browser online, "Upload Photo" sends the image to your
+  Cloudinary Media Library.
+* With the browser set to offline (DevTools → Network → Offline, or your
+  OS's airplane mode), "Upload Photo" queues the image in `localStorage`
+  instead, and going back online triggers `batchUploads()` automatically.

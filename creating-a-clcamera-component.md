@@ -1,268 +1,369 @@
 # Creating and Styling a ClCamera Component
 
-To put `Webcam` to use, create a Cloudinary Camera component called `ClCamera`. First, create a new `ClCamera` folder in your `src/components`folder:
+`ClCamera` puts the `useCamera` hook to use: it renders the live preview,
+captures a photo, and uploads it to Cloudinary (or queues it locally while
+offline).
+
+Create the folder:
 
 ```text
-    mkdir ClCamera
-    cd ClCamera
-    touch index.js ClCamera.css # on Windows, run the command
-    # copy NUL index.js
-    # copy NUL ClCamera.css
+    mkdir -p src/components/ClCamera
 ```
 
-Install `axios`, which enables you to make HTTP requests in the app:
+## Uploading to Cloudinary
+
+Before the component itself, add `src/lib/cloudinary.ts`. The original
+tutorial POSTed a base64-encoded JSON body with `axios`. This version sends
+the captured `Blob` directly as multipart form data via `fetch`, which
+avoids the ~33% size overhead of base64 and drops a dependency:
 
 ```text
-    yarn add axios # or npm install axios
-```
+    // src/lib/cloudinary.ts
+    const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefined
+    const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET as string | undefined
 
-Afterwards, edit the `ClCamera/index.js` file to read like this:
-
-```text
-    // src/components/ClCamera.js
-
-    import React, { Component } from 'react';
-    import { Webcam } from '../../webcam';
-    import './ClCamera.css';
-    import axios from 'axios';
-
-    class ClCamera extends Component {
-      constructor() {
-        super();
-        this.webcam = null;
-        this.state = {
-          capturedImage: null,
-          captured: false,
-          uploading: false
-        }
-      }
-
-      componentDidMount() {
-        // initialize the camera
-        this.canvasElement = document.createElement('canvas');
-        this.webcam = new Webcam(
-            document.getElementById('webcam'),
-            this.canvasElement
-        );
-        this.webcam.setup().catch(() => {
-            alert('Error getting access to your camera');
-        });
-      }
-
-      componentDidUpdate(prevProps) {
-        if (!this.props.offline && (prevProps.offline === true)) {
-          // if its online
-          this.batchUploads();
-        }
-      }
-
-      render() {
-            const imageDisplay = this.state.capturedImage ?
-                <img src={this.state.capturedImage} alt="captured" width="350" />
-                :
-                <span />;
-
-            const buttons = this.state.captured ?
-                <div>
-                    <button className="deleteButton" onClick={this.discardImage} > Delete Photo </button>
-                    <button className="captureButton" onClick={this.uploadImage} > Upload Photo </button>
-                </div> :
-                <button className="captureButton" onClick={this.captureImage} > Take Picture </button>
-
-            const uploading = this.state.uploading ?
-                <div><p> Uploading Image, please wait ... </p></div>
-                :
-                <span />
-
-            return (
-                <div>
-                    {uploading}
-                    <video autoPlay playsInline muted id="webcam" width="100%" height="200" />
-                    <br />
-                    <div className="imageCanvas">
-                        {imageDisplay}
-                    </div>
-                    {buttons}
-                </div>
-            )
-        }
-
-    [...]
-```
-
-The `ClCamera` component contains three states:
-
-* The `capturedImage` state, which holds a Base64 version of an image.
-* A boolean `captured` state, which specifies whether an image has been captured.
-* An `uploading` state, which specifies if an image is being uploaded to Cloudinary.
-
-When the `ClCamera` component is mounted, the `componentDidMount()`function creates a `canvas` element and a `Webcam` object, passing the `videoElement` and `canvasElement` elements as parameters. Afterwards, you initialize the camera feed.
-
-When the app goes from offline to online mode, the `componentDidUpdate`method calls the `batchUpload()` method for uploading the images that were saved in the browser’s cache while the app was offline.
-
-Here are the other methods that perform tasks in your app:
-
-* When the `captureImage()` function is clicked, the `takeBase64Photo()` method is called to capture the image.
-* The Base64 image is stored in the `capturedImage` state of `ClCamera` with the `captured` state of the component set to `true`.
-* Two buttons are displayed, which trigger the `discardImage` method and the `uploadImage` method, prompting you to either discard or upload the image, respectively. The `discardImage()` method discards the image from the state of `ClCamera` and then sets the `captured` state to `false`.
-
-```text
-    // src/components/ClCamera/index.js
-    [...]
-        captureImage = async () => {
-            const capturedData = this.webcam.takeBase64Photo({ type: 'jpeg', quality: 0.8 });
-            this.setState({
-                captured: true,
-                capturedImage: capturedData.base64
-            });
-        }
-
-        discardImage = () => {
-            this.setState({
-                captured: false,
-                capturedImage: null
-            })
-        }
-
-    [...]
-```
-
-The `uploadImage` function checks your connection status and then does the following:
-
-* If the connection is offline, `uploadImage` creates a new unique string with the prefix `cloudy_pwa_` and then stores your Base64 image in the component’s `this.state.capturedImage` state in the browser’s `localStorage`. Finally, `uploadImage` calls the `discardImage()`method.
-* If the connection is online, `uploadImage` makes a `POST` request to upload your Base64 image along with a Cloudinary Preset as a parameter.
-
-> **Note:** Cloudinary Upload Presets are described in depth later in this tutorial.
-
-```text
-    // src/components/ClCamera/index.js
-    [...]
-
-        uploadImage = () => {
-            if (this.props.offline) {
-                console.log("you're using in offline mode sha");
-                // create a random string with a prefix
-                const prefix = 'cloudy_pwa_';
-                // create random string
-                const rs = Math.random().toString(36).substr(2, 5);
-                localStorage.setItem(`${prefix}${rs}`, this.state.capturedImage);
-                alert('Image saved locally, it will be uploaded to your Cloudinary media library once internet connection is detected');
-                this.discardImage();
-                // save image to local storage
-            } else {
-                this.setState({ 'uploading': true });
-                axios.post(
-                    `https://api.cloudinary.com/v1_1/CLOUDINARY_CLOUD_NAME/image/upload`,
-                    {
-                        file: this.state.capturedImage,
-                        upload_preset: 'CLOUDINARY_CLOUD_PRESET'
-                    }
-                ).then((data) => this.checkUploadStatus(data)).catch((error) => {
-                    alert('Sorry, we encountered an error uploading your image');
-                    this.setState({ 'uploading': false });
-                });
-            }
-        }
-
-    [...]
-```
-
-> **Note:** Be sure to replace `CLOUDINARY_CLOUD_NAME` and `CLOUDINARY_UPLOAD_PRESET` with the actual values in your setup. See the next section for how to obtain those values.
-
-When `ClCamera` detects that your Internet connection has been restored, the `batchUploads` method is called, which searches `localStorage` for any previously stored images with the `findLocalItems` method. If no images are found, the function exits. Otherwise, the images are uploaded to the Cloudinary media library through a `POST` request to the upload endpoint with the image and preset as parameters. The `checkUploadStatus` method accepts the data response from Cloudinary’s API and then checks if the upload succeeded. In case of an error, `checkUploadStatus` displays a message to the effect that the image remains in `localStorage` for the next batch upload.
-
-```text
-        findLocalItems = (query) => {
-            let i;
-            let results = [];
-            for (i in localStorage) {
-                if (localStorage.hasOwnProperty(i)) {
-                    if (i.match(query) || (!query && typeof i === 'string')) {
-                        const value = localStorage.getItem(i);
-                        results.push({ key: i, val: value });
-                    }
-                }
-            }
-            return results;
-        }
-
-        checkUploadStatus = (data) => {
-            this.setState({ 'uploading': false });
-            if (data.status === 200) {
-                alert('Image Uploaded to Cloudinary Media Library');
-                this.discardImage();
-            } else {
-                alert('Sorry, we encountered an error uploading your image');
-            }
-        }
-
-        batchUploads = () => {
-            // this is where all the images saved can be uploaded as batch uploads
-            const images = this.findLocalItems(/^cloudy_pwa_/);
-            let error = false;
-            if (images.length > 0) {
-                this.setState({ 'uploading': true });
-                for (let i = 0; i < images.length; i++) {
-                    // upload
-                    axios.post(
-                        `https://api.cloudinary.com/v1_1/CLOUDINARY_CLOUD_NAME/image/upload`,
-                        {
-                            file: images[i].val,
-                            upload_preset: 'CLOUDINARY_CLOUD_PRESET'
-                        }
-
-                    ).then(
-                      (data) => this.checkUploadStatus(data)
-                    ).catch((error) => {
-                        error = true;
-                    })
-                }
-                this.setState({ 'uploading': false });
-                if (!error) {
-                    alert("All saved images have been uploaded to your Cloudinary Media Library");
-                }
-            }
-        }
+    export interface CloudinaryUploadResult {
+      public_id: string
+      secure_url: string
+      [key: string]: unknown
     }
 
-    export default ClCamera;
+    export async function uploadImage(file: Blob | string): Promise<CloudinaryUploadResult> {
+      if (!cloudName || !uploadPreset) {
+        throw new Error('Missing VITE_CLOUDINARY_CLOUD_NAME or VITE_CLOUDINARY_UPLOAD_PRESET.')
+      }
+
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('upload_preset', uploadPreset)
+
+      const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+        method: 'POST',
+        body: formData,
+      })
+
+      if (!response.ok) {
+        const body = await response.text().catch(() => '')
+        throw new Error(`Cloudinary upload failed (${response.status}): ${body}`)
+      }
+
+      return response.json() as Promise<CloudinaryUploadResult>
+    }
+
+    export function blobToBase64(blob: Blob): Promise<string> {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onloadend = () => resolve(reader.result as string)
+        reader.onerror = reject
+        reader.readAsDataURL(blob)
+      })
+    }
+
+    export async function base64ToBlob(base64: string): Promise<Blob> {
+      const response = await fetch(base64)
+      return response.blob()
+    }
 ```
 
-> **Note:** Again, replace `CLOUDINARY_CLOUD_NAME` and `CLOUDINARY_UPLOAD_PRESET` with the actual values in your setup. See the next section for how to obtain those values.
+`blobToBase64`/`base64ToBlob` are still needed for the offline queue, since
+`localStorage` only stores strings — captured photos are kept as `Blob`s in
+memory and only base64-encoded at the point they're written to
+`localStorage`, not for every upload.
 
-The `ClCamera` component contains these style properties:
+`VITE_CLOUDINARY_CLOUD_NAME` and `VITE_CLOUDINARY_UPLOAD_PRESET` are read
+from the environment rather than hardcoded — copy `.env.example` to `.env`
+and fill in the values from
+[Setting Up a Cloudinary Account](setting-up-a-cloudinary-account.md`):
+
+```text
+    cp .env.example .env
+```
+
+## The component
+
+Create `src/components/ClCamera/ClCamera.tsx`:
+
+```text
+    // src/components/ClCamera/ClCamera.tsx
+    import { useEffect, useRef, useState } from 'react'
+    import { CaptureFlash } from '../CaptureFlash/CaptureFlash'
+    import { useCamera } from '../../hooks/useCamera'
+    import { base64ToBlob, blobToBase64, uploadImage } from '../../lib/cloudinary'
+    import './ClCamera.css'
+
+    const STORAGE_PREFIX = 'cloudy_pwa_'
+
+    interface ClCameraProps {
+      offline: boolean
+    }
+
+    export function ClCamera({ offline }: ClCameraProps) {
+      const camera = useCamera()
+      const [capturedBlob, setCapturedBlob] = useState<Blob | null>(null)
+      const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+      const [uploading, setUploading] = useState(false)
+      const [flashTrigger, setFlashTrigger] = useState(0)
+      const wasOffline = useRef(offline)
+
+      useEffect(() => {
+        return () => {
+          if (previewUrl) URL.revokeObjectURL(previewUrl)
+        }
+      }, [previewUrl])
+
+      useEffect(() => {
+        if (wasOffline.current && !offline) {
+          void batchUploads()
+        }
+        wasOffline.current = offline
+      }, [offline])
+
+      const captureImage = async () => {
+        try {
+          const { blob } = await camera.capture()
+          setCapturedBlob(blob)
+          setPreviewUrl((old) => {
+            if (old) URL.revokeObjectURL(old)
+            return URL.createObjectURL(blob)
+          })
+          setFlashTrigger((n) => n + 1)
+        } catch (err) {
+          console.error(err)
+          alert('Unable to capture a photo from the camera.')
+        }
+      }
+
+      const discardImage = () => {
+        setPreviewUrl((old) => {
+          if (old) URL.revokeObjectURL(old)
+          return null
+        })
+        setCapturedBlob(null)
+      }
+
+      // ...findLocalItems, doUpload, handleUpload, batchUploads — see below
+```
+
+The `capturedBlob`/`previewUrl` pair replaces the original's single
+`capturedImage` base64 string: the preview `<img>` now points at an
+`URL.createObjectURL(blob)` object URL instead of a base64 data URI, which
+is cheaper to create and render for a full-resolution JPEG. Because object
+URLs hold a reference to the underlying blob until explicitly released, the
+component revokes the previous one both when a new photo replaces it and on
+unmount — otherwise every capture leaks memory for the rest of the session.
+
+`flashTrigger` feeds the shutter-flash animation, covered in
+[Resolving the Canvas Animation Conflict](resolving-the-canvas-animation-conflict.md).
+
+Here are the remaining methods — local caching, upload, and batch upload of
+anything queued while offline:
+
+```text
+    // src/components/ClCamera/ClCamera.tsx
+    // (continued)
+
+      const findLocalItems = (prefix: string) => {
+        const results: { key: string; val: string }[] = []
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i)
+          if (key?.startsWith(prefix)) {
+            results.push({ key, val: localStorage.getItem(key) as string })
+          }
+        }
+        return results
+      }
+
+      const doUpload = async (blob: Blob) => {
+        setUploading(true)
+        try {
+          await uploadImage(blob)
+          alert('Image uploaded to your Cloudinary Media Library.')
+          discardImage()
+        } catch (err) {
+          console.error(err)
+          alert('Sorry, we encountered an error uploading your image.')
+        } finally {
+          setUploading(false)
+        }
+      }
+
+      const handleUpload = async () => {
+        if (!capturedBlob) return
+
+        if (offline) {
+          const base64 = await blobToBase64(capturedBlob)
+          const key = `${STORAGE_PREFIX}${Math.random().toString(36).slice(2, 7)}`
+          localStorage.setItem(key, base64)
+          alert('Image saved locally. It will upload once your Internet connection is back.')
+          discardImage()
+          return
+        }
+
+        await doUpload(capturedBlob)
+      }
+
+      const batchUploads = async () => {
+        const items = findLocalItems(STORAGE_PREFIX)
+        if (items.length === 0) return
+
+        setUploading(true)
+        let failed = 0
+        for (const item of items) {
+          try {
+            const blob = await base64ToBlob(item.val)
+            await uploadImage(blob)
+            localStorage.removeItem(item.key)
+          } catch (err) {
+            console.error(err)
+            failed += 1
+          }
+        }
+        setUploading(false)
+
+        if (failed === 0) {
+          alert('All saved images have been uploaded to your Cloudinary Media Library.')
+        } else {
+          alert(`${failed} saved image(s) failed to upload and remain queued for the next attempt.`)
+        }
+      }
+```
+
+One behavior change from the original worth calling out: `batchUploads` now
+removes each `localStorage` entry as soon as it uploads successfully
+(`localStorage.removeItem(item.key)`), and only entries that actually fail
+stay queued. The original tutorial's version fired all uploads and cleared
+its `uploading` flag without ever removing the items from `localStorage`,
+so a successful batch upload would silently re-upload duplicates the next
+time the app came back online.
+
+Finally, the render:
+
+```text
+    // src/components/ClCamera/ClCamera.tsx
+    // (continued)
+
+      return (
+        <div className="cl-camera">
+          {uploading && <p>Uploading image, please wait…</p>}
+
+          {camera.status === 'error' && <p className="cl-camera__status">{camera.error?.message}</p>}
+          {camera.status === 'unsupported' && (
+            <p className="cl-camera__status">This browser does not support camera access.</p>
+          )}
+
+          <video ref={camera.videoRef} autoPlay playsInline muted />
+          <CaptureFlash trigger={flashTrigger} />
+
+          {previewUrl && (
+            <div className="imageCanvas">
+              <img src={previewUrl} alt="Captured" />
+            </div>
+          )}
+
+          <div className="buttonRow">
+            {capturedBlob ? (
+              <>
+                <button type="button" className="deleteButton" onClick={discardImage}>
+                  Delete Photo
+                </button>
+                <button type="button" className="captureButton" onClick={handleUpload}>
+                  Upload Photo
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="captureButton"
+                  onClick={captureImage}
+                  disabled={camera.status !== 'ready'}
+                >
+                  Take Picture
+                </button>
+                <button type="button" className="switchButton" onClick={camera.switchCamera}>
+                  Switch Camera
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )
+    }
+```
+
+The "Take Picture" button is disabled until `camera.status === 'ready'`,
+which prevents a common source of cross-browser flakiness: capturing before
+the stream's first frame has actually painted (most visible on slower
+mobile devices, where `getUserMedia` can resolve before video data starts
+flowing).
+
+The "Switch Camera" button is new — it calls `camera.switchCamera()` from
+the hook, toggling between the front (`user`) and rear (`environment`)
+camera where the device has both, exercising the stop/restart path
+described in
+[Creating a Cross-Browser Camera Hook](creating-a-webcam-class.md).
+
+## Styling
+
+Create `src/components/ClCamera/ClCamera.css`:
 
 ```text
     /* src/components/ClCamera/ClCamera.css */
-
-    .captureButton{
-      margin-top: 20px;
-      padding: 10px;
-      padding-left: 20px;
-      padding-right: 20px;
-      background-color: #0066B2;
-      color: white;
-      border-radius: 5px;
+    .cl-camera {
+      position: relative;
+      max-width: 480px;
+      margin: 0 auto;
     }
 
-    .deleteButton{
-      margin-top: 20px;
-      padding: 10px;
-      padding-left: 20px;
-      padding-right: 20px;
-      background-color: #D77623;
-      color: white;
-      border-radius: 5px;
+    .cl-camera video {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      background: #000;
+      border-radius: 8px;
     }
 
-    .imageCanvas{
+    .cl-camera__status {
+      padding: 12px;
+      text-align: center;
+      color: #7a1f1f;
+    }
+
+    .captureButton,
+    .deleteButton,
+    .switchButton {
+      margin-top: 20px;
+      padding: 10px 20px;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .captureButton { background-color: #0066b2; }
+    .deleteButton { background-color: #d77623; }
+    .switchButton { background-color: #555; }
+
+    .imageCanvas {
       margin-top: 20px;
       width: 100%;
-      height: 200px;
       display: flex;
+      justify-content: center;
+    }
+
+    .imageCanvas img {
+      max-width: 100%;
+      border-radius: 8px;
+    }
+
+    .buttonRow {
+      display: flex;
+      gap: 12px;
       justify-content: center;
     }
 ```
 
-Feel free to edit the properties as you see fit.
-
+`video { aspect-ratio: 4/3; object-fit: cover }` replaces the original's
+`adjustVideoSize()` DOM-mutation approach — the browser handles the
+cropping/scaling itself, consistently across engines, instead of JavaScript
+recomputing pixel dimensions on every `loadeddata` event.

@@ -8,7 +8,7 @@ To handle image uploads in this app, leverage [Cloudinary](https://cloudinary.co
 
 ### **Find Out Your Cloud Name**
 
-Cloudinary then takes you to your **Dashboard** \(media console\), in which your cloud name is displayed under **Account Details** \(see the screenshot below\). Replace the `CLOUDINARY_CLOUD_NAME` variable in the `ClCamera` component in the previous code segments with that name.
+Cloudinary then takes you to your **Dashboard** \(media console\), in which your cloud name is displayed under **Account Details** \(see the screenshot below\). Set the `VITE_CLOUDINARY_CLOUD_NAME` variable in your `.env` file \(see [Creating and Styling a ClCamera Component](creating-a-clcamera-component.md)\) to that name.
 
 ![Finding Your Cloudinary Cloud Name](.gitbook/assets/cl-3.png)
 
@@ -24,9 +24,11 @@ The **Add upload preset** screen is then displayed:
 
 ![Adding an Upload Preset \(1\)](.gitbook/assets/cl-5.png)
 
-Type a name of your choice under **Preset name**, set **Mode** to **Unsigned**, and then specify the other details, as appropriate.
+Type a name of your choice under **Preset name**, set **Mode** to **Unsigned**, and then specify the other details, as appropriate. Set `VITE_CLOUDINARY_UPLOAD_PRESET` in your `.env` file to that preset name.
 
 ![Adding an Upload Preset \(2\)](.gitbook/assets/cl-6.png)
 
 When the `ClCamera` component uploads an image from your app, Cloudinary returns a data element that contains the information relevant to the image. That way, if you set up an Upload Preset to perform such tasks as face detection, image-color analysis, and object detection, Cloudinary returns the results to you for use as you deem appropriate. By default, Cloudinary returns the URL of your uploaded image.
+
+> **Note:** Never put a **signed** upload preset's API secret in client-side code. This tutorial uses an unsigned preset specifically because the upload happens directly from the browser — signed uploads require generating the signature on a server you control.
 
